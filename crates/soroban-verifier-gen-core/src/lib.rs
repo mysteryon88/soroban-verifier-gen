@@ -775,7 +775,12 @@ mod tests {
     use ark_bn254::{Fq, Fq2, G1Affine, G2Affine};
     use ark_ec::AffineRepr;
     use ark_ff::{Field, One, PrimeField, Zero};
-    use std::{fs, panic::AssertUnwindSafe, process::Command};
+    use std::{
+        fs,
+        panic::AssertUnwindSafe,
+        path::{Path, PathBuf},
+        process::Command,
+    };
 
     fn bn254_g1(z: u64) -> Groth16G1Point {
         let affine = G1Affine::generator();
@@ -876,13 +881,10 @@ mod tests {
         })
     }
 
-    fn fixture(parts: &[&str]) -> std::path::PathBuf {
-        let mut path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-        path.push("../..");
-        for part in parts {
-            path.push(part);
-        }
-        path
+    fn fixture(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/testdata")
+            .join(name)
     }
 
     #[test]
@@ -909,13 +911,7 @@ mod tests {
 
     #[test]
     fn compact_bundle_rejects_conflicting_curve_hint() {
-        let bundle = fixture(&[
-            "examples",
-            "ark-mimc",
-            "artifacts",
-            "bn254",
-            "groth16_artifacts.json",
-        ]);
+        let bundle = fixture("arkworks-bn254.json");
 
         let err =
             load_verifier_inputs(None, None, None, Some(&bundle), Some("bls12381")).unwrap_err();
@@ -925,13 +921,7 @@ mod tests {
 
     #[test]
     fn arkworks_bundle_rejects_conflicting_curve_hint() {
-        let bundle = fixture(&[
-            "examples",
-            "ark-mimc",
-            "artifacts",
-            "bn254",
-            "groth16_artifacts.json",
-        ]);
+        let bundle = fixture("arkworks-bn254.json");
 
         let err = load_arkworks_bundle(&bundle, Some("bls12381")).unwrap_err();
 
@@ -940,20 +930,8 @@ mod tests {
 
     #[test]
     fn sp1_fallback_rejects_explicit_public_inputs() {
-        let vk = fixture(&[
-            "examples",
-            "sp1-groth16",
-            "fibonacci",
-            "artifacts",
-            "groth16_vk_v5.bin",
-        ]);
-        let proof = fixture(&[
-            "examples",
-            "sp1-groth16",
-            "fibonacci",
-            "artifacts",
-            "fibonacci_proof.bin",
-        ]);
+        let vk = fixture("groth16_vk_v5.bin");
+        let proof = fixture("fibonacci_proof.bin");
         let temp = tempfile::tempdir().unwrap();
         let public = temp.path().join("public.json");
         fs::write(&public, "[\"999\"]").unwrap();
@@ -967,20 +945,8 @@ mod tests {
 
     #[test]
     fn sp1_fallback_rejects_conflicting_curve_hint() {
-        let vk = fixture(&[
-            "examples",
-            "sp1-groth16",
-            "fibonacci",
-            "artifacts",
-            "groth16_vk_v5.bin",
-        ]);
-        let proof = fixture(&[
-            "examples",
-            "sp1-groth16",
-            "fibonacci",
-            "artifacts",
-            "fibonacci_proof.bin",
-        ]);
+        let vk = fixture("groth16_vk_v5.bin");
+        let proof = fixture("fibonacci_proof.bin");
 
         let err = load_verifier_inputs(Some(&vk), Some(&proof), None, None, Some("bls12381"))
             .unwrap_err();

@@ -6,7 +6,7 @@
 
 It supports **BN254** and **BLS12-381** verification artifacts from **snarkjs**, **Gnark**, **SP1**, and **Arkworks**. Supported inputs include JSON, native Gnark binary files, SP1 Groth16 wrapper proofs, Arkworks JSON/hex files, and compact Arkworks bundles. The curve and input format are auto-detected.
 
-By default, when proof data is supplied, the tool verifies it locally and generates Rust tests with the contract. `--skip-local-verify` disables that check. VK-only generation is also supported.
+By default, when proof data is supplied, the tool verifies it locally and generates Rust tests with the contract. `--skip-local-verify` skips the CLI check after loading. Format auto-detection for some Arkworks and Gnark artifacts can still verify proofs while loading. VK-only generation is also supported.
 
 ## Installation
 
@@ -92,11 +92,13 @@ Generation rejects `..` before creating any parent and refuses filesystem roots,
 
 Output is written through retained directory handles into exclusive, private staging (Linux mode `0700`; Windows protected, inheritable owner/SYSTEM DACL). Files are created exclusively. Publication, force backup, rollback and cleanup use native operations relative to retained handles. Linux requires `renameat2(RENAME_NOREPLACE)`; Windows uses a held source handle and `FILE_RENAME_INFORMATION` with `ReplaceIfExists = FALSE`. Existing destinations, including raced empty directories, files and symlinks, are never replaced without force. An unsupported filesystem fails safely instead of falling back to a replacing rename. WSL DrvFS does not provide the required rename operation on the tested host; use a native Linux filesystem such as ext4 or run the Windows generator. Parsing remains available on other platforms, where generation returns `Unsupported`.
 
-Force compares the target and actual backup against held cwd/ancestor directory identities, including alternate path spellings and aliases. It validates the actual directory moved to backup. A failed commit restores it only if the destination is still absent. If a concurrent destination prevents rollback, both it and the backup survive and the error reports the recovery location. Failed transactions retain staging for inspection; paths in errors are the last known locations and can become stale if an ancestor was renamed. Successful cleanup remains handle-relative and refuses unexpected symlinks or uncertain directory identities.
+Force compares the target and actual backup against held cwd/ancestor directory identities, including alternate path spellings and aliases. It validates the actual directory moved to backup. A failed commit restores it only if the destination is still absent. If a concurrent destination prevents rollback, both it and the backup survive and the error reports the recovery location. Failed transactions retain staging for inspection; paths in errors are the last known locations and can become stale if an ancestor was renamed. Successful cleanup remains handle-relative and refuses unexpected symlinks or uncertain directory identities. Linux checks the entire backup before deleting anything. Cleaning up a nonempty backup requires the openat2 syscall (Linux 5.6 or newer upstream). If preflight fails, the backup remains in staging. A cleanup error after the new output's identity is confirmed reports that the output is installed and gives the last known staging path. A cleanup I/O failure can leave a partial backup.
 
 ## Public scalar encodings
 
 Arkworks and compact public inputs use the same grammar in JSON strings and raw scalar files: unprefixed digits are decimal at every length, `0x`/`0X` is a numeric big-endian hexadecimal integer, and `le:` followed by exactly 64 hex characters is one serialized 32-byte little-endian scalar. Bare 64-character hex containing `a-f` remains accepted for legacy byte artifacts; use `le:` for new serialized inputs so digit-only bytes cannot change meaning. Values must still fit the selected curve's scalar field.
+
+When upgrading from 0.4.x, rewrite existing Arkworks 32-byte little-endian scalar strings with an explicit `le:` prefix. Strip an old `0x` prefix before adding `le:`. This preserves the meaning of digit-only byte strings and of formerly prefixed little-endian values. Short digit-only strings such as `0x10` were previously read as decimal in Arkworks inputs. Write `10` to preserve that value. Use `0x` for numeric hexadecimal values.
 
 The Arkworks MiMC producer writes the explicit `le:` marker in both `groth16_artifacts.json` and `public_input.hex`; VK/proof `.hex` files remain ordinary byte hex. JSON collection and aggregate structural limits are checked before allocating artifact trees, so oversized collections now fail at the JSON boundary.
 
