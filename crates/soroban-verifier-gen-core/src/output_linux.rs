@@ -11,6 +11,32 @@ use std::{
 };
 pub(crate) struct Dir(File);
 impl Dir {
+    pub(crate) fn cwd_ancestors() -> io::Result<Vec<Self>> {
+        let flags = OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        let mut current = Self(File::from(fs::open(".", flags, Mode::empty())?));
+        let cwd = std::env::current_dir()?;
+        let root = Self(File::from(fs::open("/", flags, Mode::empty())?));
+        let mut ancestors = Vec::new();
+
+        // Walk the full path depth, even when mount aliases repeat a file identity.
+        for _ in cwd.ancestors().skip(1) {
+            let parent = Self(File::from(fs::openat(
+                &current.0,
+                "..",
+                flags,
+                Mode::empty(),
+            )?));
+            ancestors.push(current);
+            current = parent;
+        }
+        if !current.same_object(&root)? {
+            return Err(io::Error::other(
+                "could not resolve working directory ancestry",
+            ));
+        }
+        ancestors.push(root);
+        Ok(ancestors)
+    }
     pub(crate) fn walk(path: &Path, create: bool) -> io::Result<Self> {
         let mut dir = Self(File::from(fs::open(
             "/",

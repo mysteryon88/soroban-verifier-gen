@@ -486,10 +486,10 @@ fn protected_directory_identity_refuses_aliases_and_actual_backup() {
     let alias = out.clone();
     let aliased = Dir::walk(&alias, false).unwrap();
     assert!(ensure_not_protected(&aliased, &[protected]).is_err());
-    let mut output = Output::new(&out).unwrap();
-    output.protected.push(Dir::walk(&out, false).unwrap());
+    let output = Output::new(&out).unwrap();
     output.write("new", b"generated").unwrap();
-    assert!(output.publish(true, |_| Ok(())).is_err());
+    let protected = Dir::walk(&out, false).unwrap();
+    assert!(output.backup_checked(&[protected], |_| Ok(())).is_err());
     assert_eq!(fs::read(out.join("sentinel")).unwrap(), b"keep");
     assert!(!out.join("new").exists());
 }

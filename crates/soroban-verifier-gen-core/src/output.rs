@@ -24,7 +24,6 @@ pub(crate) struct Output {
     name: OsString,
     stage_name: OsString,
     recovery: PathBuf,
-    protected: Vec<Dir>,
 }
 
 pub(crate) fn validate_path(path: &Path) -> io::Result<PathBuf> {
@@ -96,13 +95,6 @@ pub(crate) fn validate_path(path: &Path) -> io::Result<PathBuf> {
     Ok(absolute)
 }
 
-fn protected_directories() -> io::Result<Vec<Dir>> {
-    std::env::current_dir()?
-        .ancestors()
-        .map(|path| Dir::walk(path, false))
-        .collect()
-}
-
 fn ensure_not_protected(target: &Dir, protected: &[Dir]) -> io::Result<()> {
     for directory in protected {
         if target.same_object(directory)? {
@@ -119,7 +111,6 @@ impl Output {
     pub(crate) fn new(path: &Path) -> io::Result<Self> {
         let path = validate_path(path)?;
         let name = path.file_name().unwrap().to_owned();
-        let protected = protected_directories()?;
         let parent = Dir::walk(path.parent().unwrap(), true)?;
         for _ in 0..32 {
             let nonce = std::time::SystemTime::now()
@@ -142,7 +133,6 @@ impl Output {
                         name,
                         stage_name,
                         recovery,
-                        protected,
                     });
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -178,7 +168,7 @@ impl Output {
         }
         match parent.open_dir(name) {
             Ok(dir) => {
-                ensure_not_protected(&dir, &protected_directories()?)?;
+                ensure_not_protected(&dir, &Dir::cwd_ancestors()?)?;
                 guard(&dir)
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
@@ -229,9 +219,18 @@ impl Output {
         force: bool,
         guard: impl FnOnce(&Dir) -> io::Result<()>,
     ) -> io::Result<Option<Dir>> {
-        if !force {
+        if !force || !self.parent.entry_exists(&self.name)? {
             return Ok(None);
         }
+        let protected = Dir::cwd_ancestors()?;
+        self.backup_checked(&protected, guard)
+    }
+
+    fn backup_checked(
+        &self,
+        protected: &[Dir],
+        guard: impl FnOnce(&Dir) -> io::Result<()>,
+    ) -> io::Result<Option<Dir>> {
         match self
             .parent
             .rename(&self.name, &self.stage, OsStr::new("previous-output"))
@@ -239,12 +238,12 @@ impl Output {
             Ok(()) => {
                 // Inspect the object actually moved, not a previously checked pathname.
                 match self.stage.open_owned_dir(OsStr::new("previous-output")) {
-                    Ok(dir) => match ensure_not_protected(&dir, &self.protected)
-                        .and_then(|()| guard(&dir))
-                    {
-                        Ok(()) => Ok(Some(dir)),
-                        Err(e) => self.rollback(e, Some(&dir)).map(|()| None),
-                    },
+                    Ok(dir) => {
+                        match ensure_not_protected(&dir, protected).and_then(|()| guard(&dir)) {
+                            Ok(()) => Ok(Some(dir)),
+                            Err(e) => self.rollback(e, Some(&dir)).map(|()| None),
+                        }
+                    }
                     Err(e) => self.rollback(e, None).map(|()| None),
                 }
             }

@@ -24,8 +24,9 @@ use windows_sys::{
         Storage::FileSystem::{
             DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
             FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_GENERIC_READ,
-            FILE_GENERIC_WRITE, FILE_ID_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
-            FileIdInfo, GetFileInformationByHandleEx, GetVolumeInformationByHandleW,
+            FILE_GENERIC_WRITE, FILE_ID_INFO, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, FileIdInfo, GetFileInformationByHandleEx,
+            GetVolumeInformationByHandleW,
         },
         System::{IO::IO_STATUS_BLOCK, SystemServices::FILE_PERSISTENT_ACLS},
     },
@@ -61,6 +62,22 @@ fn name(value: &OsStr) -> io::Result<Vec<u16>> {
 }
 
 impl Dir {
+    pub(crate) fn cwd_ancestors() -> io::Result<Vec<Self>> {
+        std::fs::canonicalize(".")?
+            .ancestors()
+            .map(|path| {
+                let file = OpenOptions::new()
+                    .access_mode(FILE_READ_ATTRIBUTES)
+                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                    .open(path)?;
+                let dir = Self(file);
+                dir.check_dir()?;
+                dir.same_object(&dir)?;
+                Ok(dir)
+            })
+            .collect()
+    }
     pub(crate) fn walk(path: &Path, create: bool) -> io::Result<Self> {
         let mut parts = path.components();
         let Some(Component::Prefix(prefix)) = parts.next() else {

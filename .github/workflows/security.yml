@@ -40,3 +40,52 @@ jobs:
         run: |
           cargo install cargo-deny --version 0.20.2 --locked
           cargo deny check
+
+  windows-native:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: .tmp/source
+          persist-credentials: false
+      - name: Test native verifier output on Windows
+        working-directory: .tmp/source
+        env:
+          TEMP: "${{ github.workspace }}/.tmp"
+          TMP: "${{ github.workspace }}/.tmp"
+          TMPDIR: "${{ github.workspace }}/.tmp"
+          CARGO_TARGET_DIR: "${{ github.workspace }}/.tmp/windows-target"
+        run: cargo test --workspace --lib --locked
+
+  isolated-packages:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: .tmp/source
+          persist-credentials: false
+      - name: Package and test the isolated candidates
+        working-directory: .tmp/source
+        env:
+          TEMP: "${{ github.workspace }}/.tmp"
+          TMP: "${{ github.workspace }}/.tmp"
+          TMPDIR: "${{ github.workspace }}/.tmp"
+          CARGO_TARGET_DIR: "${{ github.workspace }}/.tmp/package-target"
+        run: |
+          set -euo pipefail
+          cargo package --locked --workspace --no-verify
+          archives="$GITHUB_WORKSPACE/.tmp/archives"
+          mkdir -p "$archives"
+          for archive in "$CARGO_TARGET_DIR"/package/*.crate; do
+            tar -xf "$archive" -C "$archives"
+          done
+          core=( "$archives"/soroban-verifier-gen-core-[0-9]* )
+          cli=( "$archives"/soroban-verifier-gen-[0-9]* )
+          test "${#core[@]}" -eq 1
+          test "${#cli[@]}" -eq 1
+          cargo test --locked --all-targets --manifest-path "${core[0]}/Cargo.toml"
+          patch="patch.crates-io.soroban-verifier-gen-core.path='${core[0]}'"
+          cargo tree --manifest-path "${cli[0]}/Cargo.toml" --config "$patch" --invert soroban-verifier-gen-core \
+            | tee "$archives/cli-dependencies.txt"
+          grep -F "(${core[0]})" "$archives/cli-dependencies.txt"
+          cargo run --locked --manifest-path "${cli[0]}/Cargo.toml" --config "$patch" -- --help

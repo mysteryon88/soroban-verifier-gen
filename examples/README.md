@@ -103,7 +103,7 @@ cargo run -p soroban-verifier-gen -- \
 - `--public` is required only for formats that include public inputs in a separate file.
 - The curve is detected from the artifacts; conflicting metadata is rejected.
 - Existing output directories require `--force`.
-- Proofs are verified locally before generation unless `--skip-local-verify` is used.
+- The CLI verifies proofs after loading by default. `--skip-local-verify` skips that check. Some Arkworks and Gnark format loaders still verify during auto-detection.
 
 ## Stateful gatekeeper
 

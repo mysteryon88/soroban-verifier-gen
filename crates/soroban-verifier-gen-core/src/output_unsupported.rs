@@ -12,6 +12,9 @@ fn unsupported<T>() -> io::Result<T> {
     ))
 }
 impl Dir {
+    pub(crate) fn cwd_ancestors() -> io::Result<Vec<Self>> {
+        unsupported()
+    }
     pub(crate) fn walk(_: &Path, _: bool) -> io::Result<Self> {
         unsupported()
     }

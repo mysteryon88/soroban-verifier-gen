@@ -8,9 +8,8 @@ use std::path::PathBuf;
 
 fn fixture(curve: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ark-mimc/artifacts")
-        .join(curve)
-        .join("groth16_artifacts.json")
+        .join("src/testdata")
+        .join(format!("arkworks-{curve}.json"))
 }
 
 #[test]
@@ -69,11 +68,11 @@ fn arkworks_loader_rejects_oversized_and_malformed_artifacts() {
 
 #[test]
 fn snarkjs_loader_bounds_public_input_arrays() {
-    let artifacts = fixture("bn254").parent().unwrap().to_path_buf();
+    let artifacts = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/testdata");
     assert!(
         load_snarkjs_json_inputs(
-            &artifacts.join("verification_key.json"),
-            &artifacts.join("proof.json"),
+            &artifacts.join("snarkjs-bn254-verification-key.json"),
+            &artifacts.join("snarkjs-bn254-proof.json"),
             None,
         )
         .is_ok()
@@ -84,8 +83,8 @@ fn snarkjs_loader_bounds_public_input_arrays() {
     fs::write(&public, serde_json::to_vec(&vec!["0"; 65_537]).unwrap()).unwrap();
     assert!(matches!(
         load_snarkjs_json_inputs(
-            &artifacts.join("verification_key.json"),
-            &artifacts.join("proof.json"),
+            &artifacts.join("snarkjs-bn254-verification-key.json"),
+            &artifacts.join("snarkjs-bn254-proof.json"),
             Some(&public),
         ),
         Err(Error::JsonParse { source, .. }) if source.to_string().contains("collection")

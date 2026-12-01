@@ -4,9 +4,8 @@ use std::path::Path;
 
 fn fixture(curve: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/ark-mimc/artifacts")
-        .join(curve)
-        .join("groth16_artifacts.json")
+        .join("src/testdata")
+        .join(format!("arkworks-{curve}.json"))
 }
 
 #[test]

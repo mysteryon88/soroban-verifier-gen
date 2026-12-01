@@ -1253,13 +1253,17 @@ mod tests {
     #[test]
     #[ignore = "slow: compiles generated contracts against supported Soroban SDK versions"]
     fn generated_contracts_build_and_run_for_both_curves() {
+        let temp = tempfile::tempdir().unwrap();
+        let target = temp.path().join("sdk-target");
+        let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/testdata");
         for (sdk_name, sdk) in [
             ("sdk26", SorobanSdkVersion::V26),
             ("sdk27", SorobanSdkVersion::V27),
         ] {
-            for (curve_name, inputs) in [("bn254", bn254_inputs(1)), ("bls12381", bls_inputs(1))] {
-                let temp = tempfile::tempdir().unwrap();
-                let out = temp.path().join(format!("{sdk_name}-{curve_name}"));
+            for curve in ["bn254", "bls12_381"] {
+                let bundle = fixtures.join(format!("arkworks-{curve}.json"));
+                let inputs = crate::formats::load_arkworks_bundle(&bundle, None).unwrap();
+                let out = temp.path().join(format!("{sdk_name}-{curve}"));
                 generate_verifier_contract_from_inputs_with_sdk(
                     GenerateInputsOptions {
                         inputs,
@@ -1275,23 +1279,17 @@ mod tests {
                 let output = Command::new(env!("CARGO"))
                     .args(["test", "--all-targets"])
                     .current_dir(&out)
-                    .env(
-                        "CARGO_TARGET_DIR",
-                        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                            .parent()
-                            .unwrap()
-                            .parent()
-                            .unwrap()
-                            .join(".tmp/sdk-target"),
-                    )
+                    .env("CARGO_TARGET_DIR", &target)
                     .output()
                     .unwrap();
+                let stdout = String::from_utf8_lossy(&output.stdout);
                 assert!(
-                    output.status.success(),
-                    "generated {curve_name} contract for {sdk_name} failed:\nstdout:\n{}\nstderr:\n{}",
-                    String::from_utf8_lossy(&output.stdout),
+                    output.status.success()
+                        && stdout.contains("verifies_embedded_test_vectors ... ok"),
+                    "generated {curve} contract for {sdk_name} did not verify:\nstdout:\n{stdout}\nstderr:\n{}",
                     String::from_utf8_lossy(&output.stderr)
                 );
+                println!("verified embedded {curve} proof with {sdk_name}");
             }
         }
     }
